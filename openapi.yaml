@@ -1,0 +1,1800 @@
+openapi: 3.1.0
+info:
+  title: ZevPay Checkout API
+  version: 1.0.0
+  description: |
+    The ZevPay Checkout API enables you to accept payments, send transfers, create invoices,
+    and manage payment instruments programmatically.
+
+    ## Authentication
+
+    All requests require an API key passed via the `Authorization` header:
+
+    ```
+    Authorization: Bearer sk_live_xxxxx
+    ```
+
+    - **Secret keys** (`sk_live_*` / `sk_test_*`) — Full access, server-side only
+    - **Public keys** (`pk_live_*` / `pk_test_*`) — Limited access, safe for client-side
+
+    ## Amounts
+
+    All monetary amounts are in **kobo** (minor currency units). 1 NGN = 100 kobo.
+
+    | Naira   | Kobo      |
+    |---------|-----------|
+    | ₦1      | 100       |
+    | ₦1,000  | 100,000   |
+    | ₦10,000 | 1,000,000 |
+
+    ## Rate Limits
+
+    - General: 100 requests per minute
+    - Checkout session initialization: 30 requests per minute
+
+    ## Webhooks
+
+    Webhook payloads are signed with HMAC-SHA256. Verify the `x-zevpay-signature` header
+    using your webhook secret.
+  contact:
+    name: ZevPay Developer Support
+    email: dev@zevpay.ng
+    url: https://docs.zevpaycheckout.com
+  license:
+    name: MIT
+    url: https://opensource.org/licenses/MIT
+
+servers:
+  - url: https://api.zevpaycheckout.com
+    description: Production
+  - url: https://api-sandbox.zevpaycheckout.com
+    description: Sandbox (test mode)
+
+security:
+  - BearerAuth: []
+
+tags:
+  - name: Checkout Sessions
+    description: Initialize and verify checkout payment sessions
+  - name: Transfers
+    description: Send money via bank transfer or ZevPay ID
+  - name: Invoices
+    description: Create and manage invoices
+  - name: Static PayIDs
+    description: Persistent payment identifiers for receiving payments
+  - name: Dynamic PayIDs
+    description: Temporary payment identifiers with optional amount and expiry
+  - name: Virtual Accounts
+    description: Temporary bank accounts for receiving payments
+  - name: Wallet
+    description: Manage your linked wallet and members
+
+paths:
+  # ─── Checkout Sessions ───
+  /v1/checkout/session/initialize:
+    post:
+      operationId: initializeCheckoutSession
+      tags: [Checkout Sessions]
+      summary: Initialize a checkout session
+      description: Creates a new checkout session. Returns a checkout URL to redirect your customer to.
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CheckoutInitializeRequest'
+            example:
+              amount: 500000
+              email: customer@example.com
+              customer_name: John Doe
+              currency: NGN
+              reference: ORDER-123
+              callback_url: https://yoursite.com/callback
+              metadata:
+                order_id: '123'
+      responses:
+        '200':
+          description: Checkout session created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CheckoutSession'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/AuthenticationError'
+        '429':
+          $ref: '#/components/responses/RateLimitError'
+
+  /v1/checkout/session/{sessionId}/payment-method:
+    post:
+      operationId: selectPaymentMethod
+      tags: [Checkout Sessions]
+      summary: Select payment method
+      description: Select a payment method for a checkout session. Returns payment instructions (e.g. bank account details).
+      parameters:
+        - $ref: '#/components/parameters/SessionId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [payment_method]
+              properties:
+                payment_method:
+                  type: string
+                  enum: [bank_transfer, payid]
+      responses:
+        '200':
+          description: Payment method selected
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaymentMethodSelection'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+
+  /v1/checkout/session/{sessionId}/verify:
+    get:
+      operationId: verifyCheckoutSession
+      tags: [Checkout Sessions]
+      summary: Verify payment status
+      description: Check whether a checkout session has been paid.
+      parameters:
+        - $ref: '#/components/parameters/SessionId'
+      responses:
+        '200':
+          description: Session verification result
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CheckoutVerification'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+
+  /v1/checkout/session/{sessionId}:
+    get:
+      operationId: getCheckoutSession
+      tags: [Checkout Sessions]
+      summary: Get session details
+      description: Retrieve details of a checkout session.
+      parameters:
+        - $ref: '#/components/parameters/SessionId'
+      responses:
+        '200':
+          description: Session details
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CheckoutSession'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+
+  # ─── Transfers ───
+  /v1/checkout/transfer:
+    post:
+      operationId: createTransfer
+      tags: [Transfers]
+      summary: Create a transfer
+      description: |
+        Initiate a bank transfer or ZevPay ID transfer.
+        Requires the `transfers` permission on the API key.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TransferCreateRequest'
+            examples:
+              bank_transfer:
+                summary: Bank transfer
+                value:
+                  type: bank_transfer
+                  amount: 1000000
+                  account_number: '0123456789'
+                  bank_code: '044'
+                  account_name: John Doe
+                  narration: Payout
+                  reference: TXN-123
+              payid_transfer:
+                summary: PayID transfer
+                value:
+                  type: payid
+                  amount: 500000
+                  pay_id: johndoe
+                  narration: Payment
+      responses:
+        '200':
+          description: Transfer initiated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Transfer'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '403':
+          $ref: '#/components/responses/PermissionError'
+        '409':
+          $ref: '#/components/responses/ConflictError'
+        '422':
+          description: Business rule violation (e.g. insufficient balance)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    get:
+      operationId: listTransfers
+      tags: [Transfers]
+      summary: List transfers
+      description: List transfers with optional filters and pagination.
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [pending, completed, failed, reversed]
+        - name: type
+          in: query
+          schema:
+            type: string
+            enum: [bank_transfer, payid]
+        - name: search
+          in: query
+          description: Search by reference, name, or account number
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Paginated list of transfers
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TransferList'
+
+  /v1/checkout/transfer/{reference}:
+    get:
+      operationId: getTransfer
+      tags: [Transfers]
+      summary: Get a transfer
+      description: Retrieve a transfer by its reference.
+      parameters:
+        - name: reference
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Transfer details
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Transfer'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+
+  /v1/checkout/transfer/{reference}/verify:
+    get:
+      operationId: verifyTransfer
+      tags: [Transfers]
+      summary: Verify transfer status
+      description: Verify the current status of a transfer.
+      parameters:
+        - name: reference
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Transfer verification result
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Transfer'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+
+  /v1/checkout/transfer/banks:
+    get:
+      operationId: listBanks
+      tags: [Transfers]
+      summary: List supported banks
+      description: Returns the list of all banks available for transfers.
+      responses:
+        '200':
+          description: List of banks
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  banks:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Bank'
+
+  /v1/checkout/transfer/banks/resolve:
+    post:
+      operationId: resolveAccount
+      tags: [Transfers]
+      summary: Resolve bank account
+      description: Perform a name enquiry to verify a bank account number and retrieve the account holder name.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [account_number, bank_code]
+              properties:
+                account_number:
+                  type: string
+                  pattern: '^\d{10}$'
+                  description: 10-digit bank account number
+                bank_code:
+                  type: string
+                  pattern: '^\d{3,6}$'
+                  description: Bank code (3-6 digits)
+            example:
+              account_number: '0123456789'
+              bank_code: '044'
+      responses:
+        '200':
+          description: Resolved account
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResolvedAccount'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+
+  /v1/checkout/transfer/charges:
+    post:
+      operationId: calculateCharges
+      tags: [Transfers]
+      summary: Calculate transfer fees
+      description: Calculate the fees for a transfer before initiating it.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [amount, bank_code]
+              properties:
+                amount:
+                  type: integer
+                  description: Amount in kobo
+                bank_code:
+                  type: string
+            example:
+              amount: 1000000
+              bank_code: '044'
+      responses:
+        '200':
+          description: Fee breakdown
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TransferCharges'
+
+  /v1/checkout/transfer/balance:
+    get:
+      operationId: getBalance
+      tags: [Transfers]
+      summary: Get wallet balance
+      description: Get the available balance of the linked wallet.
+      responses:
+        '200':
+          description: Wallet balance
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  available_balance:
+                    type: integer
+                    description: Available balance in kobo
+                  currency:
+                    type: string
+                    example: NGN
+
+  # ─── Invoices ───
+  /v1/checkout/invoice:
+    post:
+      operationId: createInvoice
+      tags: [Invoices]
+      summary: Create an invoice
+      description: Create a new invoice. The invoice starts in `draft` status.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InvoiceCreateRequest'
+            example:
+              customer_name: Jane Doe
+              customer_email: jane@example.com
+              due_date: '2026-04-01'
+              line_items:
+                - description: Web Design
+                  quantity: 1
+                  unit_price: 5000000
+              tax_rate: 7.5
+              note: Thank you for your business
+      responses:
+        '201':
+          description: Invoice created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Invoice'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+    get:
+      operationId: listInvoices
+      tags: [Invoices]
+      summary: List invoices
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [draft, sent, paid, cancelled]
+        - name: search
+          in: query
+          schema:
+            type: string
+        - name: customer_email
+          in: query
+          schema:
+            type: string
+            format: email
+      responses:
+        '200':
+          description: Paginated list of invoices
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InvoiceList'
+
+  /v1/checkout/invoice/{publicId}:
+    get:
+      operationId: getInvoice
+      tags: [Invoices]
+      summary: Get an invoice
+      parameters:
+        - $ref: '#/components/parameters/PublicId'
+      responses:
+        '200':
+          description: Invoice details
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Invoice'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+    patch:
+      operationId: updateInvoice
+      tags: [Invoices]
+      summary: Update a draft invoice
+      description: Update an invoice that is still in `draft` status.
+      parameters:
+        - $ref: '#/components/parameters/PublicId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InvoiceUpdateRequest'
+      responses:
+        '200':
+          description: Invoice updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Invoice'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+
+  /v1/checkout/invoice/{publicId}/send:
+    post:
+      operationId: sendInvoice
+      tags: [Invoices]
+      summary: Send an invoice
+      description: Transition an invoice from `draft` to `sent`. Sends an email to the customer.
+      parameters:
+        - $ref: '#/components/parameters/PublicId'
+      responses:
+        '200':
+          description: Invoice sent
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Invoice'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+
+  /v1/checkout/invoice/{publicId}/cancel:
+    post:
+      operationId: cancelInvoice
+      tags: [Invoices]
+      summary: Cancel an invoice
+      parameters:
+        - $ref: '#/components/parameters/PublicId'
+      responses:
+        '200':
+          description: Invoice cancelled
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Invoice'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+
+  # ─── Static PayIDs ───
+  /v1/checkout/static-payid:
+    post:
+      operationId: createStaticPayId
+      tags: [Static PayIDs]
+      summary: Create a static PayID
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StaticPayIdCreateRequest'
+            example:
+              pay_id: mystore
+              suffix: .spid
+              name: My Store PayID
+              description: Accept payments to my store
+      responses:
+        '201':
+          description: Static PayID created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StaticPayId'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '409':
+          $ref: '#/components/responses/ConflictError'
+    get:
+      operationId: listStaticPayIds
+      tags: [Static PayIDs]
+      summary: List static PayIDs
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+        - name: search
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Paginated list of static PayIDs
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StaticPayIdList'
+
+  /v1/checkout/static-payid/{id}:
+    get:
+      operationId: getStaticPayId
+      tags: [Static PayIDs]
+      summary: Get a static PayID
+      parameters:
+        - $ref: '#/components/parameters/ResourceId'
+      responses:
+        '200':
+          description: Static PayID details
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StaticPayId'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+    put:
+      operationId: updateStaticPayId
+      tags: [Static PayIDs]
+      summary: Update a static PayID
+      parameters:
+        - $ref: '#/components/parameters/ResourceId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                description:
+                  type: string
+      responses:
+        '200':
+          description: Static PayID updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StaticPayId'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+    delete:
+      operationId: deactivateStaticPayId
+      tags: [Static PayIDs]
+      summary: Deactivate a static PayID
+      parameters:
+        - $ref: '#/components/parameters/ResourceId'
+      responses:
+        '200':
+          description: Static PayID deactivated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StaticPayId'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+
+  /v1/checkout/static-payid/{id}/reactivate:
+    post:
+      operationId: reactivateStaticPayId
+      tags: [Static PayIDs]
+      summary: Reactivate a static PayID
+      parameters:
+        - $ref: '#/components/parameters/ResourceId'
+      responses:
+        '200':
+          description: Static PayID reactivated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StaticPayId'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+
+  # ─── Dynamic PayIDs ───
+  /v1/checkout/dynamic-payid:
+    post:
+      operationId: createDynamicPayId
+      tags: [Dynamic PayIDs]
+      summary: Create a dynamic PayID
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DynamicPayIdCreateRequest'
+            example:
+              amount: 1000000
+              amount_validation: A0
+              allow_multiple_payments: false
+              expires_in_minutes: 60
+              name: Donation Drive
+      responses:
+        '201':
+          description: Dynamic PayID created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DynamicPayId'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+    get:
+      operationId: listDynamicPayIds
+      tags: [Dynamic PayIDs]
+      summary: List dynamic PayIDs
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [active, completed, expired, deactivated]
+        - name: search
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Paginated list of dynamic PayIDs
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DynamicPayIdList'
+
+  /v1/checkout/dynamic-payid/{id}:
+    get:
+      operationId: getDynamicPayId
+      tags: [Dynamic PayIDs]
+      summary: Get a dynamic PayID
+      parameters:
+        - $ref: '#/components/parameters/ResourceId'
+      responses:
+        '200':
+          description: Dynamic PayID details
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DynamicPayId'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+    delete:
+      operationId: deactivateDynamicPayId
+      tags: [Dynamic PayIDs]
+      summary: Deactivate a dynamic PayID
+      parameters:
+        - $ref: '#/components/parameters/ResourceId'
+      responses:
+        '200':
+          description: Dynamic PayID deactivated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DynamicPayId'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+
+  # ─── Virtual Accounts ───
+  /v1/checkout/virtual-account:
+    post:
+      operationId: createVirtualAccount
+      tags: [Virtual Accounts]
+      summary: Create a virtual account
+      description: Create a temporary virtual bank account for receiving a payment.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VirtualAccountCreateRequest'
+            example:
+              amount: 1000000
+              validity_minutes: 60
+              amount_validation: A0
+      responses:
+        '201':
+          description: Virtual account created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VirtualAccount'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+    get:
+      operationId: listVirtualAccounts
+      tags: [Virtual Accounts]
+      summary: List virtual accounts
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [pending, completed, expired, cancelled]
+      responses:
+        '200':
+          description: Paginated list of virtual accounts
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VirtualAccountList'
+
+  /v1/checkout/virtual-account/{publicId}:
+    get:
+      operationId: getVirtualAccount
+      tags: [Virtual Accounts]
+      summary: Get a virtual account
+      parameters:
+        - $ref: '#/components/parameters/PublicId'
+      responses:
+        '200':
+          description: Virtual account details
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VirtualAccount'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+
+  # ─── Wallet ───
+  /v1/checkout/wallet:
+    get:
+      operationId: getWallet
+      tags: [Wallet]
+      summary: Get wallet details
+      responses:
+        '200':
+          description: Wallet details
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WalletDetails'
+    patch:
+      operationId: updateWallet
+      tags: [Wallet]
+      summary: Update wallet settings
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+      responses:
+        '200':
+          description: Wallet updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WalletDetails'
+
+  /v1/checkout/wallet/members:
+    get:
+      operationId: listWalletMembers
+      tags: [Wallet]
+      summary: List wallet members
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: Paginated list of members
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WalletMemberList'
+    post:
+      operationId: addWalletMember
+      tags: [Wallet]
+      summary: Add a wallet member
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [pay_id]
+              properties:
+                pay_id:
+                  type: string
+            example:
+              pay_id: johndoe
+      responses:
+        '200':
+          description: Member added
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WalletMember'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '409':
+          $ref: '#/components/responses/ConflictError'
+
+  /v1/checkout/wallet/members/{payId}:
+    patch:
+      operationId: updateWalletMember
+      tags: [Wallet]
+      summary: Update a wallet member
+      parameters:
+        - name: payId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                role:
+                  type: string
+      responses:
+        '200':
+          description: Member updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WalletMember'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+    delete:
+      operationId: removeWalletMember
+      tags: [Wallet]
+      summary: Remove a wallet member
+      parameters:
+        - name: payId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Member removed
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+
+# ─── Components ───
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      description: API key (secret or public)
+
+  parameters:
+    SessionId:
+      name: sessionId
+      in: path
+      required: true
+      schema:
+        type: string
+      description: Checkout session ID
+    PublicId:
+      name: publicId
+      in: path
+      required: true
+      schema:
+        type: string
+      description: Resource public ID
+    ResourceId:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+      description: Resource ID
+    Page:
+      name: page
+      in: query
+      schema:
+        type: integer
+        default: 1
+        minimum: 1
+    PageSize:
+      name: page_size
+      in: query
+      schema:
+        type: integer
+        default: 20
+        minimum: 1
+        maximum: 100
+
+  responses:
+    ValidationError:
+      description: Validation error
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            success: false
+            error:
+              code: VALIDATION_ERROR
+              message: Validation failed
+              details:
+                email: Email is required
+    AuthenticationError:
+      description: Authentication required or invalid API key
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            success: false
+            error:
+              code: UNAUTHORIZED
+              message: API key required or invalid
+    PermissionError:
+      description: Insufficient permissions
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            success: false
+            error:
+              code: FORBIDDEN
+              message: Secret key required for this endpoint
+    NotFoundError:
+      description: Resource not found
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            success: false
+            error:
+              code: NOT_FOUND
+              message: Resource not found
+    ConflictError:
+      description: Resource conflict (duplicate)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            success: false
+            error:
+              code: CONFLICT
+              message: Resource already exists
+    RateLimitError:
+      description: Rate limit exceeded
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            success: false
+            error:
+              code: RATE_LIMIT_EXCEEDED
+              message: Too many requests
+              details:
+                retry_after: 60
+
+  schemas:
+    # ─── Error ───
+    ErrorResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          const: false
+        error:
+          type: object
+          properties:
+            code:
+              type: string
+            message:
+              type: string
+            details:
+              type: object
+              additionalProperties: true
+          required: [code, message]
+        correlationId:
+          type: string
+
+    # ─── Checkout ───
+    CheckoutInitializeRequest:
+      type: object
+      required: [amount, email]
+      properties:
+        amount:
+          type: integer
+          minimum: 100
+          description: Amount in kobo
+        email:
+          type: string
+          format: email
+        customer_name:
+          type: string
+        currency:
+          type: string
+          default: NGN
+        reference:
+          type: string
+          description: Your unique reference
+        callback_url:
+          type: string
+          format: uri
+        metadata:
+          type: object
+          additionalProperties: true
+        payment_methods:
+          type: array
+          items:
+            type: string
+            enum: [bank_transfer, payid]
+
+    CheckoutSession:
+      type: object
+      properties:
+        session_id:
+          type: string
+        reference:
+          type: string
+        merchant_reference:
+          type: string
+          nullable: true
+        checkout_url:
+          type: string
+          format: uri
+        amount:
+          type: integer
+        currency:
+          type: string
+        expires_at:
+          type: string
+          format: date-time
+        merchant_name:
+          type: string
+        enabled_payment_methods:
+          type: array
+          items:
+            type: string
+        status:
+          type: string
+          enum: [active, completed, expired, failed]
+        customer_email:
+          type: string
+        customer_name:
+          type: string
+          nullable: true
+        callback_url:
+          type: string
+          nullable: true
+
+    PaymentMethodSelection:
+      type: object
+      properties:
+        session_id:
+          type: string
+        payment_method:
+          type: string
+        account_number:
+          type: string
+          description: Bank account number (for bank_transfer)
+        bank_code:
+          type: string
+        bank_name:
+          type: string
+        pay_id:
+          type: string
+          description: ZevPay ID (for payid)
+
+    CheckoutVerification:
+      type: object
+      properties:
+        session_id:
+          type: string
+        reference:
+          type: string
+        merchant_reference:
+          type: string
+          nullable: true
+        status:
+          type: string
+          enum: [active, completed, expired, failed]
+        amount:
+          type: integer
+        currency:
+          type: string
+        customer_email:
+          type: string
+        payment_method:
+          type: string
+          nullable: true
+        paid_at:
+          type: string
+          format: date-time
+          nullable: true
+
+    # ─── Transfers ───
+    TransferCreateRequest:
+      type: object
+      required: [type, amount]
+      properties:
+        type:
+          type: string
+          enum: [bank_transfer, payid]
+        amount:
+          type: integer
+          minimum: 10000
+          maximum: 500000000
+          description: Amount in kobo
+        account_number:
+          type: string
+          pattern: '^\d{10}$'
+          description: Required for bank_transfer
+        bank_code:
+          type: string
+          pattern: '^\d{3,6}$'
+          description: Required for bank_transfer
+        account_name:
+          type: string
+          maxLength: 200
+          description: Required for bank_transfer
+        pay_id:
+          type: string
+          maxLength: 50
+          description: Required for payid
+        narration:
+          type: string
+          maxLength: 100
+        reference:
+          type: string
+          maxLength: 128
+        metadata:
+          type: object
+          additionalProperties: true
+
+    Transfer:
+      type: object
+      properties:
+        reference:
+          type: string
+        public_id:
+          type: string
+        type:
+          type: string
+          enum: [bank_transfer, payid]
+        status:
+          type: string
+          enum: [completed, pending, failed, reversed]
+        amount:
+          type: integer
+        fees:
+          type: integer
+        vat:
+          type: integer
+        stamp_duty:
+          type: integer
+        currency:
+          type: string
+        narration:
+          type: string
+          nullable: true
+        recipient:
+          type: object
+          properties:
+            name:
+              type: string
+            bank:
+              type: string
+            account_number:
+              type: string
+            pay_id:
+              type: string
+        merchant_reference:
+          type: string
+          nullable: true
+        metadata:
+          type: object
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+        completed_at:
+          type: string
+          format: date-time
+          nullable: true
+
+    TransferList:
+      allOf:
+        - $ref: '#/components/schemas/PaginatedResponse'
+        - type: object
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/Transfer'
+
+    Bank:
+      type: object
+      properties:
+        code:
+          type: string
+        name:
+          type: string
+        slug:
+          type: string
+
+    ResolvedAccount:
+      type: object
+      properties:
+        account_name:
+          type: string
+        account_number:
+          type: string
+        bank_code:
+          type: string
+
+    TransferCharges:
+      type: object
+      properties:
+        amount:
+          type: integer
+        fee:
+          type: integer
+        vat:
+          type: integer
+        stamp_duty:
+          type: integer
+        total:
+          type: integer
+        currency:
+          type: string
+
+    # ─── Invoices ───
+    InvoiceLineItem:
+      type: object
+      required: [description, quantity, unit_price]
+      properties:
+        description:
+          type: string
+        quantity:
+          type: integer
+          minimum: 1
+        unit_price:
+          type: integer
+          description: Price per unit in kobo
+
+    InvoiceCreateRequest:
+      type: object
+      required: [customer_name, customer_email, line_items, due_date]
+      properties:
+        customer_name:
+          type: string
+        customer_email:
+          type: string
+          format: email
+        customer_address:
+          type: string
+        customer_city:
+          type: string
+        customer_state:
+          type: string
+        customer_country:
+          type: string
+        line_items:
+          type: array
+          items:
+            $ref: '#/components/schemas/InvoiceLineItem'
+          minItems: 1
+        tax_rate:
+          type: number
+          minimum: 0
+          maximum: 100
+        due_date:
+          type: string
+          format: date-time
+        invoice_number:
+          type: string
+        reference:
+          type: string
+        note:
+          type: string
+        metadata:
+          type: object
+          additionalProperties: true
+
+    InvoiceUpdateRequest:
+      type: object
+      properties:
+        customer_name:
+          type: string
+        customer_email:
+          type: string
+          format: email
+        customer_address:
+          type: string
+        customer_city:
+          type: string
+        customer_state:
+          type: string
+        customer_country:
+          type: string
+        line_items:
+          type: array
+          items:
+            $ref: '#/components/schemas/InvoiceLineItem'
+        tax_rate:
+          type: number
+        due_date:
+          type: string
+          format: date-time
+        invoice_number:
+          type: string
+        note:
+          type: string
+        metadata:
+          type: object
+          additionalProperties: true
+
+    Invoice:
+      type: object
+      properties:
+        public_id:
+          type: string
+        invoice_number:
+          type: string
+          nullable: true
+        status:
+          type: string
+          enum: [draft, sent, paid, cancelled]
+        customer_name:
+          type: string
+        customer_email:
+          type: string
+        customer_address:
+          type: string
+          nullable: true
+        customer_city:
+          type: string
+          nullable: true
+        customer_state:
+          type: string
+          nullable: true
+        customer_country:
+          type: string
+          nullable: true
+        subtotal:
+          type: integer
+        tax_rate:
+          type: number
+        tax_amount:
+          type: integer
+        total:
+          type: integer
+        amount_paid:
+          type: integer
+        currency:
+          type: string
+        due_date:
+          type: string
+          format: date-time
+        issued_at:
+          type: string
+          format: date-time
+        paid_at:
+          type: string
+          format: date-time
+          nullable: true
+        cancelled_at:
+          type: string
+          format: date-time
+          nullable: true
+        merchant_reference:
+          type: string
+          nullable: true
+        metadata:
+          type: object
+          nullable: true
+        note:
+          type: string
+          nullable: true
+        access_token:
+          type: string
+        payment_url:
+          type: string
+          format: uri
+        line_items:
+          type: array
+          items:
+            $ref: '#/components/schemas/InvoiceLineItem'
+        payments:
+          type: array
+          items:
+            $ref: '#/components/schemas/InvoicePayment'
+        created_at:
+          type: string
+          format: date-time
+
+    InvoicePayment:
+      type: object
+      properties:
+        id:
+          type: string
+        amount:
+          type: integer
+        paid_at:
+          type: string
+          format: date-time
+        payer_name:
+          type: string
+        payment_channel:
+          type: string
+
+    InvoiceList:
+      allOf:
+        - $ref: '#/components/schemas/PaginatedResponse'
+        - type: object
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/Invoice'
+
+    # ─── Static PayID ───
+    StaticPayIdCreateRequest:
+      type: object
+      required: [pay_id, suffix, name]
+      properties:
+        pay_id:
+          type: string
+          minLength: 3
+          maxLength: 20
+          pattern: '^[a-zA-Z0-9._]+$'
+        suffix:
+          type: string
+          enum: [.spid, .checkout]
+        name:
+          type: string
+        description:
+          type: string
+
+    StaticPayId:
+      type: object
+      properties:
+        id:
+          type: string
+        pay_id_id:
+          type: string
+        pay_id:
+          type: string
+        business_id:
+          type: string
+        api_key_id:
+          type: string
+        settlement_pay_id_id:
+          type: string
+        name:
+          type: string
+        description:
+          type: string
+          nullable: true
+        suffix:
+          type: string
+        source:
+          type: string
+        is_active:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    StaticPayIdList:
+      allOf:
+        - $ref: '#/components/schemas/PaginatedResponse'
+        - type: object
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/StaticPayId'
+
+    # ─── Dynamic PayID ───
+    DynamicPayIdCreateRequest:
+      type: object
+      properties:
+        amount:
+          type: integer
+          description: Fixed amount in kobo (optional)
+        amount_validation:
+          type: string
+          enum: [A0, A1, A2, A3, A4, A5]
+          description: Amount validation rule
+        allow_multiple_payments:
+          type: boolean
+          default: false
+        expires_in_minutes:
+          type: integer
+          minimum: 1
+          maximum: 4320
+        name:
+          type: string
+        metadata:
+          type: object
+          additionalProperties: true
+
+    DynamicPayId:
+      type: object
+      properties:
+        id:
+          type: string
+        slug:
+          type: string
+        suffix:
+          type: string
+        full_pay_id:
+          type: string
+        settlement_pay_id_id:
+          type: string
+        creator_pay_id_id:
+          type: string
+        creator_type:
+          type: string
+          enum: [business, personal]
+        business_id:
+          type: string
+          nullable: true
+        name:
+          type: string
+          nullable: true
+        amount:
+          type: integer
+          nullable: true
+        amount_validation:
+          type: string
+        allow_multiple_payments:
+          type: boolean
+        status:
+          type: string
+          enum: [active, completed, expired, deactivated]
+        source:
+          type: string
+        expires_at:
+          type: string
+          format: date-time
+          nullable: true
+        deactivated_at:
+          type: string
+          format: date-time
+          nullable: true
+        completed_at:
+          type: string
+          format: date-time
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+
+    DynamicPayIdList:
+      allOf:
+        - $ref: '#/components/schemas/PaginatedResponse'
+        - type: object
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/DynamicPayId'
+
+    # ─── Virtual Accounts ───
+    VirtualAccountCreateRequest:
+      type: object
+      required: [amount]
+      properties:
+        amount:
+          type: integer
+          description: Amount in kobo
+        validity_minutes:
+          type: integer
+          minimum: 1
+          maximum: 4320
+        amount_validation:
+          type: string
+          enum: [A0, A1, A2, A3, A4, A5]
+        metadata:
+          type: object
+          additionalProperties: true
+
+    VirtualAccount:
+      type: object
+      properties:
+        public_id:
+          type: string
+        account_number:
+          type: string
+        merchant_name:
+          type: string
+        provider:
+          type: string
+        reference:
+          type: string
+        amount:
+          type: integer
+        status:
+          type: string
+          enum: [pending, completed, expired, cancelled]
+        expires_at:
+          type: string
+          format: date-time
+        completed_at:
+          type: string
+          format: date-time
+          nullable: true
+        source:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+
+    VirtualAccountList:
+      allOf:
+        - $ref: '#/components/schemas/PaginatedResponse'
+        - type: object
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/VirtualAccount'
+
+    # ─── Wallet ───
+    WalletDetails:
+      type: object
+      properties:
+        id:
+          type: string
+        pay_id:
+          type: string
+        name:
+          type: string
+        balance:
+          type: integer
+        currency:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+
+    WalletMember:
+      type: object
+      properties:
+        pay_id:
+          type: string
+        name:
+          type: string
+        role:
+          type: string
+        added_at:
+          type: string
+          format: date-time
+
+    WalletMemberList:
+      allOf:
+        - $ref: '#/components/schemas/PaginatedResponse'
+        - type: object
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/WalletMember'
+
+    # ─── Shared ───
+    PaginatedResponse:
+      type: object
+      properties:
+        total:
+          type: integer
+        page:
+          type: integer
+        page_size:
+          type: integer
+        total_pages:
+          type: integer
+
+    # ─── Webhooks ───
+    WebhookPayload:
+      type: object
+      required: [event, data]
+      properties:
+        event:
+          type: string
+          enum:
+            - charge.success
+            - transfer.success
+            - transfer.failed
+            - transfer.reversed
+            - invoice.created
+            - invoice.sent
+            - invoice.payment_received
+            - invoice.paid
+            - invoice.overdue
+            - invoice.cancelled
+        data:
+          type: object
+          additionalProperties: true
+          description: Event-specific payload

@@ -1,0 +1,808 @@
+{
+  "info": {
+    "name": "ZevPay Checkout API",
+    "description": "Official Postman collection for the ZevPay Checkout REST API.\n\nAll amounts are in kobo (minor currency units). 1 NGN = 100 kobo.\n\nSet the `secret_key` variable to your API key before making requests.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "_exporter_id": "zevpay"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{secret_key}}",
+        "type": "string"
+      }
+    ]
+  },
+  "variable": [
+    {
+      "key": "base_url",
+      "value": "https://api.zevpaycheckout.com",
+      "type": "string"
+    },
+    {
+      "key": "secret_key",
+      "value": "sk_test_your_key_here",
+      "type": "string"
+    },
+    {
+      "key": "public_key",
+      "value": "pk_test_your_key_here",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "Checkout Sessions",
+      "item": [
+        {
+          "name": "Initialize Checkout Session",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"amount\": 500000,\n  \"email\": \"customer@example.com\",\n  \"customer_name\": \"John Doe\",\n  \"currency\": \"NGN\",\n  \"reference\": \"ORDER-{{$randomInt}}\",\n  \"callback_url\": \"https://yoursite.com/callback\",\n  \"metadata\": {\n    \"order_id\": \"123\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/v1/checkout/session/initialize",
+              "host": ["{{base_url}}"],
+              "path": ["v1", "checkout", "session", "initialize"]
+            },
+            "description": "Create a new checkout session. Returns a checkout URL to redirect your customer to."
+          }
+        },
+        {
+          "name": "Select Payment Method",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"payment_method\": \"bank_transfer\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/v1/checkout/session/:sessionId/payment-method",
+              "host": ["{{base_url}}"],
+              "path": ["v1", "checkout", "session", ":sessionId", "payment-method"],
+              "variable": [
+                {
+                  "key": "sessionId",
+                  "value": "ses_xxx"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Verify Checkout Session",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/v1/checkout/session/:sessionId/verify",
+              "host": ["{{base_url}}"],
+              "path": ["v1", "checkout", "session", ":sessionId", "verify"],
+              "variable": [
+                {
+                  "key": "sessionId",
+                  "value": "ses_xxx"
+                }
+              ]
+            },
+            "description": "Check whether a checkout session has been paid."
+          }
+        },
+        {
+          "name": "Get Checkout Session",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/v1/checkout/session/:sessionId",
+              "host": ["{{base_url}}"],
+              "path": ["v1", "checkout", "session", ":sessionId"],
+              "variable": [
+                {
+                  "key": "sessionId",
+                  "value": "ses_xxx"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Transfers",
+      "item": [
+        {
+          "name": "Create Bank Transfer",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"bank_transfer\",\n  \"amount\": 1000000,\n  \"account_number\": \"0123456789\",\n  \"bank_code\": \"044\",\n  \"account_name\": \"John Doe\",\n  \"narration\": \"Payout\",\n  \"reference\": \"TXN-{{$randomInt}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/v1/checkout/transfer",
+              "host": ["{{base_url}}"],
+              "path": ["v1", "checkout", "transfer"]
+            }
+          }
+        },
+        {
+          "name": "Create PayID Transfer",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"payid\",\n  \"amount\": 500000,\n  \"pay_id\": \"johndoe\",\n  \"narration\": \"Payment\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/v1/checkout/transfer",
+              "host": ["{{base_url}}"],
+              "path": ["v1", "checkout", "transfer"]
+            }
+          }
+        },
+        {
+          "name": "List Transfers",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/v1/checkout/transfer?page=1&page_size=20",
+              "host": ["{{base_url}}"],
+              "path": ["v1", "checkout", "transfer"],
+              "query": [
+                { "key": "page", "value": "1" },
+                { "key": "page_size", "value": "20" },
+                { "key": "status", "value": "completed", "disabled": true },
+                { "key": "type", "value": "bank_transfer", "disabled": true },
+                { "key": "search", "value": "", "disabled": true }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get Transfer",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/v1/checkout/transfer/:reference",
+              "host": ["{{base_url}}"],
+              "path": ["v1", "checkout", "transfer", ":reference"],
+              "variable": [
+                {
+                  "key": "reference",
+                  "value": "TXN-123"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Verify Transfer",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/v1/checkout/transfer/:reference/verify",
+              "host": ["{{base_url}}"],
+              "path": ["v1", "checkout", "transfer", ":reference", "verify"],
+              "variable": [
+                {
+                  "key": "reference",
+                  "value": "TXN-123"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "List Banks",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/v1/checkout/transfer/banks",
+              "host": ["{{base_url}}"],
+              "path": ["v1", "checkout", "transfer", "banks"]
+            }
+          }
+        },
+        {
+          "name": "Resolve Bank Account",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"account_number\": \"0123456789\",\n  \"bank_code\": \"044\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/v1/checkout/transfer/banks/resolve",
+              "host": ["{{base_url}}"],
+              "path": ["v1", "checkout", "transfer", "banks", "resolve"]
+            },
+            "description": "Perform a name enquiry to verify a bank account number."
+          }
+        },
+        {
+          "name": "Calculate Transfer Charges",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"amount\": 1000000,\n  \"bank_code\": \"044\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/v1/checkout/transfer/charges",
+              "host": ["{{base_url}}"],
+              "path": ["v1", "checkout", "transfer", "charges"]
+            }
+          }
+        },
+        {
+          "name": "Get Wallet Balance",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/v1/checkout/transfer/balance",
+              "host": ["{{base_url}}"],
+              "path": ["v1", "checkout", "transfer", "balance"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Invoices",
+      "item": [
+        {
+          "name": "Create Invoice",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"customer_name\": \"Jane Doe\",\n  \"customer_email\": \"jane@example.com\",\n  \"due_date\": \"2026-04-01\",\n  \"line_items\": [\n    {\n      \"description\": \"Web Design\",\n      \"quantity\": 1,\n      \"unit_price\": 5000000\n    }\n  ],\n  \"tax_rate\": 7.5,\n  \"note\": \"Thank you for your business\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/v1/checkout/invoice",
+              "host": ["{{base_url}}"],
+              "path": ["v1", "checkout", "invoice"]
+            }
+          }
+        },
+        {
+          "name": "List Invoices",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/v1/checkout/invoice?page=1&page_size=20",
+              "host": ["{{base_url}}"],
+              "path": ["v1", "checkout", "invoice"],
+              "query": [
+                { "key": "page", "value": "1" },
+                { "key": "page_size", "value": "20" },
+                { "key": "status", "value": "sent", "disabled": true },
+                { "key": "search", "value": "", "disabled": true },
+                { "key": "customer_email", "value": "", "disabled": true }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get Invoice",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/v1/checkout/invoice/:publicId",
+              "host": ["{{base_url}}"],
+              "path": ["v1", "checkout", "invoice", ":publicId"],
+              "variable": [
+                {
+                  "key": "publicId",
+                  "value": "inv_xxx"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Update Invoice",
+          "request": {
+            "method": "PATCH",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"customer_name\": \"Jane Smith\",\n  \"note\": \"Updated note\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/v1/checkout/invoice/:publicId",
+              "host": ["{{base_url}}"],
+              "path": ["v1", "checkout", "invoice", ":publicId"],
+              "variable": [
+                {
+                  "key": "publicId",
+                  "value": "inv_xxx"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Send Invoice",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/v1/checkout/invoice/:publicId/send",
+              "host": ["{{base_url}}"],
+              "path": ["v1", "checkout", "invoice", ":publicId", "send"],
+              "variable": [
+                {
+                  "key": "publicId",
+                  "value": "inv_xxx"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Cancel Invoice",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/v1/checkout/invoice/:publicId/cancel",
+              "host": ["{{base_url}}"],
+              "path": ["v1", "checkout", "invoice", ":publicId", "cancel"],
+              "variable": [
+                {
+                  "key": "publicId",
+                  "value": "inv_xxx"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Static PayIDs",
+      "item": [
+        {
+          "name": "Create Static PayID",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"pay_id\": \"mystore\",\n  \"suffix\": \".spid\",\n  \"name\": \"My Store PayID\",\n  \"description\": \"Accept payments to my store\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/v1/checkout/static-payid",
+              "host": ["{{base_url}}"],
+              "path": ["v1", "checkout", "static-payid"]
+            }
+          }
+        },
+        {
+          "name": "List Static PayIDs",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/v1/checkout/static-payid?page=1&page_size=20",
+              "host": ["{{base_url}}"],
+              "path": ["v1", "checkout", "static-payid"],
+              "query": [
+                { "key": "page", "value": "1" },
+                { "key": "page_size", "value": "20" },
+                { "key": "search", "value": "", "disabled": true }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get Static PayID",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/v1/checkout/static-payid/:id",
+              "host": ["{{base_url}}"],
+              "path": ["v1", "checkout", "static-payid", ":id"],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "spid_xxx"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Update Static PayID",
+          "request": {
+            "method": "PUT",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Updated Name\",\n  \"description\": \"Updated description\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/v1/checkout/static-payid/:id",
+              "host": ["{{base_url}}"],
+              "path": ["v1", "checkout", "static-payid", ":id"],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "spid_xxx"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Deactivate Static PayID",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/v1/checkout/static-payid/:id",
+              "host": ["{{base_url}}"],
+              "path": ["v1", "checkout", "static-payid", ":id"],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "spid_xxx"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Reactivate Static PayID",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/v1/checkout/static-payid/:id/reactivate",
+              "host": ["{{base_url}}"],
+              "path": ["v1", "checkout", "static-payid", ":id", "reactivate"],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "spid_xxx"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Dynamic PayIDs",
+      "item": [
+        {
+          "name": "Create Dynamic PayID",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"amount\": 1000000,\n  \"amount_validation\": \"A0\",\n  \"allow_multiple_payments\": false,\n  \"expires_in_minutes\": 60,\n  \"name\": \"Donation Drive\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/v1/checkout/dynamic-payid",
+              "host": ["{{base_url}}"],
+              "path": ["v1", "checkout", "dynamic-payid"]
+            }
+          }
+        },
+        {
+          "name": "List Dynamic PayIDs",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/v1/checkout/dynamic-payid?page=1&page_size=20",
+              "host": ["{{base_url}}"],
+              "path": ["v1", "checkout", "dynamic-payid"],
+              "query": [
+                { "key": "page", "value": "1" },
+                { "key": "page_size", "value": "20" },
+                { "key": "status", "value": "active", "disabled": true },
+                { "key": "search", "value": "", "disabled": true }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get Dynamic PayID",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/v1/checkout/dynamic-payid/:id",
+              "host": ["{{base_url}}"],
+              "path": ["v1", "checkout", "dynamic-payid", ":id"],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "dpid_xxx"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Deactivate Dynamic PayID",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/v1/checkout/dynamic-payid/:id",
+              "host": ["{{base_url}}"],
+              "path": ["v1", "checkout", "dynamic-payid", ":id"],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "dpid_xxx"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Virtual Accounts",
+      "item": [
+        {
+          "name": "Create Virtual Account",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"amount\": 1000000,\n  \"validity_minutes\": 60,\n  \"amount_validation\": \"A0\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/v1/checkout/virtual-account",
+              "host": ["{{base_url}}"],
+              "path": ["v1", "checkout", "virtual-account"]
+            }
+          }
+        },
+        {
+          "name": "List Virtual Accounts",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/v1/checkout/virtual-account?page=1&page_size=20",
+              "host": ["{{base_url}}"],
+              "path": ["v1", "checkout", "virtual-account"],
+              "query": [
+                { "key": "page", "value": "1" },
+                { "key": "page_size", "value": "20" },
+                { "key": "status", "value": "pending", "disabled": true }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get Virtual Account",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/v1/checkout/virtual-account/:publicId",
+              "host": ["{{base_url}}"],
+              "path": ["v1", "checkout", "virtual-account", ":publicId"],
+              "variable": [
+                {
+                  "key": "publicId",
+                  "value": "va_xxx"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Wallet",
+      "item": [
+        {
+          "name": "Get Wallet",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/v1/checkout/wallet",
+              "host": ["{{base_url}}"],
+              "path": ["v1", "checkout", "wallet"]
+            }
+          }
+        },
+        {
+          "name": "Update Wallet",
+          "request": {
+            "method": "PATCH",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"My Wallet\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/v1/checkout/wallet",
+              "host": ["{{base_url}}"],
+              "path": ["v1", "checkout", "wallet"]
+            }
+          }
+        },
+        {
+          "name": "List Wallet Members",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/v1/checkout/wallet/members?page=1&page_size=20",
+              "host": ["{{base_url}}"],
+              "path": ["v1", "checkout", "wallet", "members"],
+              "query": [
+                { "key": "page", "value": "1" },
+                { "key": "page_size", "value": "20" }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Add Wallet Member",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"pay_id\": \"johndoe\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/v1/checkout/wallet/members",
+              "host": ["{{base_url}}"],
+              "path": ["v1", "checkout", "wallet", "members"]
+            }
+          }
+        },
+        {
+          "name": "Update Wallet Member",
+          "request": {
+            "method": "PATCH",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"role\": \"admin\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/v1/checkout/wallet/members/:payId",
+              "host": ["{{base_url}}"],
+              "path": ["v1", "checkout", "wallet", "members", ":payId"],
+              "variable": [
+                {
+                  "key": "payId",
+                  "value": "johndoe"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Remove Wallet Member",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/v1/checkout/wallet/members/:payId",
+              "host": ["{{base_url}}"],
+              "path": ["v1", "checkout", "wallet", "members", ":payId"],
+              "variable": [
+                {
+                  "key": "payId",
+                  "value": "johndoe"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  ]
+}
